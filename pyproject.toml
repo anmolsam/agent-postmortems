@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-postmortems"
+version = "0.1.0"
+description = "Record agent incidents, check prevention rules, and find past failures."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "agent-postmortems contributors"}]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+agent-postmortems = "agent_postmortems.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.11", "mypy>=1.14"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agent_postmortems = ["py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 96
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
