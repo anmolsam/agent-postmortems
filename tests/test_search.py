@@ -80,8 +80,11 @@ class RecurrenceTests(unittest.TestCase):
         self.assertEqual(
             counts["by_severity"], {"low": 0, "medium": 1, "high": 3, "critical": 1}
         )
-        self.assertEqual(counts["by_affected"]["search_tool"], 2)
-        self.assertEqual(list(counts["top_tags"].items())[:2], [("retry", 3), ("worker", 2)])
+        by_affected, top_tags = counts["by_affected"], counts["top_tags"]
+        assert isinstance(by_affected, dict)
+        assert isinstance(top_tags, dict)
+        self.assertEqual(by_affected["search_tool"], 2)
+        self.assertEqual(list(top_tags.items())[:2], [("retry", 3), ("worker", 2)])
         self.assertEqual(counts["closed_without_test"], 0)
 
 

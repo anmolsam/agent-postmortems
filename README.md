@@ -107,7 +107,7 @@ defaults to the working directory. Use the positional `DIR` for `init`,
 | `validate [DIR]` | Report schema, filename, numbering and regression test problems with the file and field. |
 | `index [DIR]` | Replace `INDEX.md` from a valid collection in numeric order. |
 | `index [DIR] --check` | Run validation and compare the index byte for byte without writing. |
-| `check-pr [--base REF] [--reference PM-NNN] [--pr-text TEXT]` | Check integrity and enforce open prevention rules. Use `--changed-files [FILE ...]` in place of `--base` for explicit inputs. |
+| `check-pr [--reference PM-NNN] [--pr-text TEXT]` | Check integrity and enforce open prevention rules. Choose one source of paths from `--base REF` (default `HEAD~1`), `--worktree` or `--changed-files [FILE ...]`. |
 | `search QUERY [--limit N] [--threshold SCORE] [--json]` | Rank matching incidents. Use `-` for stdin or `--file FILE` in place of `QUERY`. |
 | `stats [--json]` | Show totals by severity, status and affected name, the ten most frequent tags and the count of closed incidents without a valid test reference. |
 | `mcp` | Serve read-only tools over newline-delimited JSON-RPC on stdio. |
@@ -146,14 +146,36 @@ JSON output is an array of objects with `id`, `title`, `score`, `matched_terms`,
 `prevention_rule` and `regression_test`. Scores measure word overlap. Review the
 cause before applying a rule to a new failure with different circumstances.
 
+### Check local changes before committing
+
+Run `agent-postmortems check-pr --worktree` at the Git checkout root to check
+staged changes, unstaged edits and untracked files together. Git supplies both
+paths of a rename and skips ignored untracked files. The gate reads the
+collection on disk, so even an unstaged incident edit can satisfy the review
+requirement. Use `--base` in CI to check the committed changes.
+
+Try it from this checkout. The temporary repo keeps the example journal out of
+Git so copying the incidents won't count as an update to them.
+
+```sh
+demo=$(mktemp -d)
+git init -q "$demo"
+cp -R examples/postmortems examples/INDEX.md "$demo/"
+printf '/postmortems/\n/INDEX.md\n' > "$demo/.gitignore"
+mkdir "$demo/src"
+touch "$demo/src/search_tool.py"
+agent-postmortems check-pr --root "$demo" --worktree  # exits 1 and shows PM-005
+agent-postmortems check-pr --root "$demo" --worktree --reference PM-005
+```
+
 ### Pull request policy
 
 1. Validate every incident and check the index. Errors always block the change.
-2. Read repository-relative changed paths from `git diff --name-only BASE...HEAD`.
+2. By default, read repository-relative paths from `git diff --name-only BASE...HEAD`.
    The default base is `HEAD~1`. Supply the actual base revision for multi-commit
-   changes. This mode considers committed changes. Outside Git or for a local
-   draft, pass `--changed-files` with the complete list. An explicitly empty
-   list runs integrity checks only.
+   changes. Use `--worktree` for local changes or `--changed-files` with a
+   complete list of paths outside Git. An explicitly empty list runs integrity
+   checks only.
 3. For each open incident, compare each affected name to contiguous words in
    each path. Matching ignores case, splits punctuation and separates camel
    case. `search_tool` matches `src/search-tool/client.py` and

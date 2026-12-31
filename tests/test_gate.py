@@ -2,7 +2,7 @@ import subprocess
 from unittest.mock import patch
 
 from agent_postmortems import check_pr, load_repository
-from agent_postmortems.gate import changed_files
+from agent_postmortems.gate import changed_files, worktree_files
 
 from .support import CollectionTest
 
@@ -101,3 +101,27 @@ class GateTests(CollectionTest):
             changed_files(self.root, "--help")
         with self.assertRaisesRegex(ValueError, "no local Git"):
             changed_files(self.root, "main")
+
+    def test_worktree_preserves_paths_and_checks_both_sides_of_moves(self) -> None:
+        (self.root / ".git").mkdir()
+        output = b" D src/search_tool.py\0A  src/client.py\0 M  notes.txt\0?? dir/a\nb.py\0"
+        result = subprocess.CompletedProcess([], 0, output, b"")
+        with patch("agent_postmortems.gate.subprocess.run", return_value=result) as run:
+            paths = worktree_files(self.root)
+        self.assertEqual(
+            paths, ["src/search_tool.py", "src/client.py", " notes.txt", "dir/a\nb.py"]
+        )
+        self.assertIn("--no-renames", run.call_args.args[0])
+        self.assertIn("-z", run.call_args.args[0])
+        self.assertIn("PM-001", str(check_pr(load_repository(self.root), paths)[0]))
+
+    def test_worktree_status_failure_does_not_pass_the_gate(self) -> None:
+        (self.root / ".git").mkdir()
+        result = subprocess.CompletedProcess([], 128, b"", b"unreadable index")
+        with (
+            patch("agent_postmortems.gate.subprocess.run", return_value=result),
+            self.assertRaisesRegex(
+                ValueError, "cannot read working tree status: unreadable index"
+            ),
+        ):
+            worktree_files(self.root)

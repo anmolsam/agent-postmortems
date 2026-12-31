@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import __version__
 from .authoring import create_incident, initialize
-from .gate import changed_files, check_pr
+from .gate import changed_files, check_pr, worktree_files
 from .index import check_index, write_index
 from .repository import SEVERITIES, STATUSES, Issue, has_errors, load_repository, stats
 from .search import search
@@ -59,6 +59,11 @@ def _parser() -> argparse.ArgumentParser:
     _root_option(gate)
     changes = gate.add_mutually_exclusive_group()
     changes.add_argument("--base", default="HEAD~1", help="diff BASE...HEAD (default HEAD~1)")
+    changes.add_argument(
+        "--worktree",
+        action="store_true",
+        help="check staged, unstaged and untracked files in the local Git checkout",
+    )
     changes.add_argument(
         "--changed-files", nargs="*", metavar="FILE", help="explicit changed paths"
     )
@@ -146,7 +151,9 @@ def _run(args: argparse.Namespace) -> int:
         return _report(repo.issues, f"Wrote INDEX.md with {len(repo.incidents)} incident(s).")
     if args.command == "check-pr":
         files = args.changed_files
-        if files is None:
+        if args.worktree:
+            files = worktree_files(repo.root)
+        elif files is None:
             files = changed_files(repo.root, args.base)
         references = args.reference + re.findall(r"\bPM-[0-9]{3,}\b", args.pr_text)
         return _report(check_pr(repo, files, references), "PR gate passed.")

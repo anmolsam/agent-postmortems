@@ -153,10 +153,13 @@ class MCPTests(unittest.TestCase):
 
     def test_invalid_encoding_and_unterminated_arrays_return_parse_errors(self) -> None:
         for raw in (b"\xff", b"[" * 5000):
-            self.assertEqual(handle_line(EXAMPLES, raw)["error"]["code"], -32700)
+            reply = handle_line(EXAMPLES, raw)
+            assert reply is not None
+            self.assertEqual(reply["error"]["code"], -32700)
 
     def test_deep_arrays_are_rejected_even_if_the_decoder_accepts_them(self) -> None:
         reply = handle_line(EXAMPLES, b"[" * 5000 + b"]" * 5000)
+        assert reply is not None
         self.assertIn(reply["error"]["code"], (-32700, -32600))
 
 

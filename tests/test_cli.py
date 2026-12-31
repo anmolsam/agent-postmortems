@@ -1,4 +1,5 @@
 import json
+import subprocess
 import unittest
 
 from agent_postmortems import check_index, load_repository
@@ -135,12 +136,38 @@ class CommandTests(CollectionTest):
         self.assertEqual(cli(*args, "--pr-text", "See PM-0010", cwd=self.root).returncode, 1)
         self.assertEqual(cli("check-pr", "--changed-files", cwd=self.root).returncode, 0)
 
+    def test_worktree_checks_local_changes_before_the_first_commit(self) -> None:
+        self.incident()
+        self.index()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        # Keep the local journal out of Git so it cannot satisfy its own gate.
+        (self.root / ".gitignore").write_text("/postmortems/\n/build/\n", encoding="utf-8")
+        (self.root / "build").mkdir()
+        (self.root / "build" / "search_tool.py").touch()
+        args = ("check-pr", "--worktree")
+        self.assertEqual(cli(*args, cwd=self.root).returncode, 0)
+
+        path = "src/new tools/search_tool.py"
+        (self.root / path).parent.mkdir(parents=True)
+        (self.root / path).touch()
+        untracked = cli(*args, cwd=self.root)
+        self.assertEqual(untracked.returncode, 1, untracked.stderr)
+        self.assertIn(f"{path} touches open PM-001", untracked.stderr)
+        self.assertEqual(cli(*args, "--reference", "PM-001", cwd=self.root).returncode, 0)
+
+        subprocess.run(["git", "add", "--", path], cwd=self.root, check=True)
+        staged = cli(*args, cwd=self.root)
+        self.assertEqual(staged.returncode, 1, staged.stderr)
+        self.assertIn(f"{path} touches open PM-001", staged.stderr)
+
     def test_pr_without_git_or_changed_files_fails_cleanly(self) -> None:
         self.index()
-        result = cli("check-pr", "--base", "main", cwd=self.root)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("--changed-files", result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        for args in (("--base", "main"), ("--worktree",)):
+            with self.subTest(args=args):
+                result = cli("check-pr", *args, cwd=self.root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("--changed-files", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
 
     def test_stats_json_counts_closed_missing_test_despite_validation_error(self) -> None:
         self.incident(status="closed")
@@ -206,6 +233,8 @@ class ExampleCommands(unittest.TestCase):
             ("search", "one", "--threshold", "nan"),
             ("search", "one", "--threshold", "1.1"),
             ("check-pr", "--base", "main", "--changed-files", "file.py"),
+            ("check-pr", "--worktree", "--base", "main"),
+            ("check-pr", "--worktree", "--changed-files"),
         ):
             with self.subTest(args=args):
                 result = cli(*args, cwd=EXAMPLES)

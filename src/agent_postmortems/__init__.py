@@ -6,7 +6,7 @@ from .index import check_index, generate_index, write_index
 from .repository import Issue, Postmortem, Repository, load_repository, stats
 from .search import Match, search
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "FrontmatterError",
     "Issue",

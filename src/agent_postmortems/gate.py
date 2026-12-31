@@ -11,32 +11,44 @@ from .index import check_index
 from .repository import Issue, Repository
 
 
-def changed_files(root: Path, base: str) -> list[str]:
-    if not base or base.startswith("-") or "\0" in base:
-        raise ValueError("expected a base revision")
+def _git_entries(root: Path, args: list[str], failure: str) -> list[str]:
     if not (root / ".git").exists():
         raise ValueError("no local Git checkout, provide --changed-files")
-    result = subprocess.run(
-        [
-            "git",
-            "diff",
-            "--no-ext-diff",
-            "--no-renames",
-            "--name-only",
-            "-z",
-            f"{base}...HEAD",
-            "--",
-        ],
-        cwd=root,
-        capture_output=True,
-        check=False,
-    )
+    result = subprocess.run(["git", *args, "--"], cwd=root, capture_output=True, check=False)
     if result.returncode:
         detail = result.stderr.decode(errors="replace").strip()
-        raise ValueError(f"cannot diff {base}...HEAD: {detail or 'check the base revision'}")
+        raise ValueError(f"{failure}: {detail}" if detail else failure)
     return [
         part.decode(errors="surrogateescape") for part in result.stdout.split(b"\0") if part
     ]
+
+
+def changed_files(root: Path, base: str) -> list[str]:
+    if not base or base.startswith("-") or "\0" in base:
+        raise ValueError("expected a base revision")
+    return _git_entries(
+        root,
+        ["diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD"],
+        f"cannot diff {base}...HEAD",
+    )
+
+
+def worktree_files(root: Path) -> list[str]:
+    """Return staged, unstaged and untracked paths, including before the first commit."""
+    entries = _git_entries(
+        root,
+        [
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "--no-renames",
+            "--untracked-files=all",
+            "-z",
+        ],
+        "cannot read working tree status",
+    )
+    # With renames split into delete/add, every entry is exactly "XY " followed by one path.
+    return [entry[3:] for entry in entries]
 
 
 def _words(name: str) -> tuple[str, ...]:
